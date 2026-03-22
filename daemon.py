@@ -46,8 +46,12 @@ def broadcast_positions():
 def handle_client(client):
     with queue_lock:
         queue.append(client)
+        position = queue.index(client)
+
+    print(f"client joined queue at position {position}")
 
     broadcast_positions()
+
     try:
         # wait until at the front
         while True:
@@ -56,8 +60,10 @@ def handle_client(client):
                     break
             threading.Event().wait(1)
 
+        print("sending GO to client")
         send(client, "go")
         message = receive(client)
+        print(f"client responded: {message}")
 
     except (ConnectionResetError, BrokenPipeError, OSError):
         print("client disconnected unexpectedly")
@@ -66,10 +72,10 @@ def handle_client(client):
         with queue_lock:
             if client in queue:
                 queue.remove(client)
-
         broadcast_positions()
         client.close()
-        print("client connected!")
+        print("client removed from queue, queue length now:", len(queue))
+
 
 def main():
     # clean up leftover socket file if daemon was killed previously
@@ -80,13 +86,13 @@ def main():
     server.bind(SOCKET_PATH)
     server.listen()
 
-    print("queue up, listening for incoming builds...")
+    print("daemon up, listening for connections...")
 
     while True:
         client, _ = server.accept()
+        print("new connection received")
         thread = threading.Thread(target=handle_client, args=(client,))
         thread.start()
-        print("client connected!")
 
 if __name__ == "__main__":
     main()
