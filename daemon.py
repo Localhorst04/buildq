@@ -12,13 +12,14 @@ def send(client, message):
     client.sendall((message + "\n").encode())
 
 def receive(client):
-    return client.recv(1024).decode().strip()
+    f = client.makefile()
+    return f.readline().strip()
 
 def broadcast_positions():
     with queue_lock:
         for i, client in enumerate(queue):
             try:
-                send(client, f"queued:{i}")
+                send(client, str(i))
             except:
                 pass
 
@@ -38,8 +39,7 @@ def handle_client(client):
                 if queue[0] == client:
                     break
                 position = queue.index(client)
-
-            send(client, f"queued:{position}")
+            send(client, str(position))
             time.sleep(1)
 
         print("sending GO to client")
