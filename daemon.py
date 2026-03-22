@@ -18,10 +18,11 @@ def receive(client):
 def broadcast_positions():
     with queue_lock:
         for i, client in enumerate(queue):
-            try:
-                send(client, str(i))
-            except:
-                pass
+            if i > 0:
+                try:
+                    send(client, str(i))
+                except:
+                    pass
 
 def handle_client(client):
     with queue_lock:

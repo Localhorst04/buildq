@@ -1,7 +1,9 @@
 import socket
 import sys
+import os
 import subprocess
 
+LOCK_FILE = "/tmp/android-build.lock"
 SOCKET_PATH = "/tmp/android-build.sock"
 
 def send(sock, message):
@@ -16,22 +18,41 @@ def main():
         print("usage: aospq <command>")
         print("example: aospq make bacon")
         sys.exit(1)
-
+    
     command = " ".join(sys.argv[1:])
-    print(f"queuing: {command}")
 
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.connect(SOCKET_PATH)
-    print("connected to daemon!")
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.connect(SOCKET_PATH)
+        print("connected to daemon!")
+
+    except ConnectionResetError:
+        print("error: aospq not running, prease ask admin to fix his mess")
+        sys.exit(1)
+
+    except FileNotFoundError:
+        print("error: aospq not found, ask admin to clean this mess up")
+        sys.exit(1)
+
+    print(f"queuing: {command}")
 
     last_pos = None
     while True:
         message = receive(sock)
-        
+
         if message == "go":
             print("starting build!")
-            result = subprocess.run(command, shell=True)
-            send(sock, "done")
+            open(LOCK_FILE, "w").close()
+
+            try:
+                send(sock, "done")
+                result = subprocess.run(command, shell=True)
+
+            except (BrokenPipeError, OSError):
+                print("warning: lost connection to daemon, but build (should have) finished")
+            
+            finally:
+                os.remove(LOCK_FILE)
             sys.exit(result.returncode)
 
         elif message.isdigit() and int(message) > 0:    
