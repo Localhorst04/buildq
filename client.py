@@ -1,32 +1,35 @@
-import socket
-import sys
+#!/usr/bin/env python3
 import os
+import socket
 import subprocess
+import sys
 
-LOCK_FILE = "/tmp/android-build.lock"
-SOCKET_PATH = "/tmp/android-build.sock"
+SOCKET_PATH = "/var/run/android-build.sock"
+
 
 def send(sock, message):
     sock.sendall((message + "\n").encode())
 
-def receive(sock):
-    f = sock.makefile()
+
+def receive(f):
     return f.readline().strip()
-    
+
+
 def main():
     if len(sys.argv) < 2:
         print("usage: aospq <command>")
         print("example: aospq make bacon")
         sys.exit(1)
-    
+
     command = " ".join(sys.argv[1:])
 
     try:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.connect(SOCKET_PATH)
+        f = sock.makefile()
         print("connected to daemon!")
 
-    except ConnectionResetError:
+    except ConnectionRefusedError:
         print("error: aospq not running, prease ask admin to fix his mess")
         sys.exit(1)
 
@@ -38,28 +41,35 @@ def main():
 
     last_pos = None
     while True:
-        message = receive(sock)
+        message = receive(f)
 
         if message == "go":
             print("starting build!")
-            open(LOCK_FILE, "w").close()
+            print("AND USE -j24 OR I WILL HAUNT YOU IN YOUR DREAMS")
+            result = None
 
             try:
+                result = subprocess.run(
+                    command, shell=True, executable="/bin/bash", cwd=os.getcwd()
+                )
                 send(sock, "done")
-                result = subprocess.run(command, shell=True)
 
             except (BrokenPipeError, OSError):
-                print("warning: lost connection to daemon, but build (should have) finished")
-            
-            finally:
-                os.remove(LOCK_FILE)
-            sys.exit(result.returncode)
+                print(
+                    "warning: lost connection to daemon, but build (should have) finished"
+                )
 
-        elif message.isdigit() and int(message) > 0:    
+            finally:
+                pass
+
+            sys.exit(result.returncode if result else 1)
+
+        elif message.isdigit() and int(message) > 0:
             pos = int(message)
             if pos != last_pos:
                 last_pos = pos
                 print(f"{pos} build(s) ahead of you")
+
 
 if __name__ == "__main__":
     main()
