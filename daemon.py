@@ -1,6 +1,7 @@
 import socket
 import os
 import threading
+import time
 
 SOCKET_PATH = "/tmp/android-build.sock"
 
@@ -39,7 +40,7 @@ def handle_client(client):
                 position = queue.index(client)
 
             send(client, f"queued:{position}")
-            threading.Event().wait(1)
+            time.sleep(1)
 
         print("sending GO to client")
         send(client, "go")
