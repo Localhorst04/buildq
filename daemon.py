@@ -14,34 +14,12 @@ def receive(client):
     return client.recv(1024).decode().strip()
 
 def broadcast_positions():
-    max_attempts = 10
-    attempt = 0
-
-    while True:
-        if attempt >= max_attempts:
-            print("ERROR: broadcast_positions stuck in loop, something is very wrong")
-            break
-
-        disconnected = []
-        
-        with queue_lock:
-            for i, client in enumerate(queue):
-                try:
-                    send(client, f"queued:{i}")
-                except:
-                    disconnected.append(client)
-
-        if not disconnected:
-            break
-
-        for client in disconnected:
-            with queue_lock:
-                if client in queue:
-                    queue.remove(client)
-            client.close()
-            print("client disconnected while waiting, removed from queue")
-        
-        attempt += 1
+    with queue_lock:
+        for i, client in enumerate(queue):
+            try:
+                send(client, f"queued:{i}")
+            except:
+                pass
 
 def handle_client(client):
     with queue_lock:
@@ -58,10 +36,14 @@ def handle_client(client):
             with queue_lock:
                 if queue[0] == client:
                     break
+                position = queue.index(client)
+
+            send(client, f"queued:{position}")
             threading.Event().wait(1)
 
         print("sending GO to client")
         send(client, "go")
+
         message = receive(client)
         print(f"client responded: {message}")
 
@@ -72,10 +54,11 @@ def handle_client(client):
         with queue_lock:
             if client in queue:
                 queue.remove(client)
+
         broadcast_positions()
+
         client.close()
         print("client removed from queue, queue length now:", len(queue))
-
 
 def main():
     # clean up leftover socket file if daemon was killed previously
@@ -91,6 +74,7 @@ def main():
     while True:
         client, _ = server.accept()
         print("new connection received")
+
         thread = threading.Thread(target=handle_client, args=(client,))
         thread.start()
 
