@@ -1,5 +1,6 @@
 import socket
 import sys
+import subprocess
 
 SOCKET_PATH = "/tmp/android-build.sock"
 
@@ -11,18 +12,27 @@ def receive(sock):
     return f.readline().strip()
     
 def main():
+    if len(sys.argv) < 2:
+        print("usage: aospq <command>")
+        print("example: aospq make bacon")
+        sys.exit(1)
+
+    command = " ".join(sys.argv[1:])
+    print(f"queuing: {command}")
+
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(SOCKET_PATH)
-
-    last_pos = None
-
     print("connected to daemon!")
 
+    last_pos = None
     while True:
         message = receive(sock)
         
-        if message == "go" or message == "0\ngo":
+        if message == "go":
             print("starting build!")
+            result = subprocess.run(command, shell=True)
+            send(sock, "done")
+            sys.exit(result.returncode)
 
         elif message.isdigit() and int(message) > 0:    
             pos = int(message)
